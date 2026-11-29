@@ -9,7 +9,7 @@ from odoo.tools import float_is_zero, float_repr, float_round
 SPFE_CUSTOMIZATION_ID = (
     "urn:cen.eu:en16931:2026#conformant#urn:aeat.es:spfe:1.0.0:extended"
 )
-SPFE_PROFILE_ID = "urn:aeat:names:specification:ubl:schema:profile:B2B"
+SPFE_PROFILE_ID = "urn:aeat:names:specification:schema:profile:B2B"
 SPFE_SCHEMA_DOC_PREFIX = "urn:aeat:names:specification:schema:"
 SPFE_SCHEMA_LINE_PREFIX = "urn:aeat:names:specification:schema:lin:"
 SPFE_SCHEMA_ADD_PREFIX = "urn:aeat:names:specification:schema:add:"
