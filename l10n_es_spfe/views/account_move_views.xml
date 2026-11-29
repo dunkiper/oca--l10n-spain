@@ -269,10 +269,6 @@
         <field name="model_id" ref="account.model_account_move" />
         <field name="binding_model_id" ref="account.model_account_move" />
         <field name="binding_view_types">list</field>
-        <field
-            name="group_ids"
-            eval="[Command.link(ref('l10n_es_spfe.group_spfe_manager')), Command.link(ref('l10n_es_aeat.group_account_aeat'))]"
-        />
         <field name="state">code</field>
         <field name="code">records.action_spfe_send_invoice()</field>
     </record>
@@ -282,10 +278,6 @@
         <field name="model_id" ref="account.model_account_move" />
         <field name="binding_model_id" ref="account.model_account_move" />
         <field name="binding_view_types">list</field>
-        <field
-            name="group_ids"
-            eval="[Command.link(ref('l10n_es_spfe.group_spfe_manager')), Command.link(ref('l10n_es_aeat.group_account_aeat'))]"
-        />
         <field name="state">code</field>
         <field name="code">records.action_spfe_send_payment_status()</field>
     </record>
@@ -295,10 +287,6 @@
         <field name="model_id" ref="account.model_account_move" />
         <field name="binding_model_id" ref="account.model_account_move" />
         <field name="binding_view_types">list</field>
-        <field
-            name="group_ids"
-            eval="[Command.link(ref('l10n_es_spfe.group_spfe_manager')), Command.link(ref('l10n_es_aeat.group_account_aeat'))]"
-        />
         <field name="state">code</field>
         <field name="code">records.action_spfe_query_status()</field>
     </record>
