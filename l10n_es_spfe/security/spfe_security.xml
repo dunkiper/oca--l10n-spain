@@ -5,7 +5,7 @@
     <record id="group_spfe_manager" model="res.groups">
         <field name="name">SPFE Manager</field>
         <field
-            name="user_ids"
+            name="users"
             eval="[Command.link(ref('base.user_root')), Command.link(ref('base.user_admin'))]"
         />
     </record>
