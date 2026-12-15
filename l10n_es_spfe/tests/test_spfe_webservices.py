@@ -755,3 +755,432 @@ class TestSpfeWebservices(SpfeTestCommon):
         ev_wiz.reception_date = "2026-10-01"
         with self.assertRaises(UserError):
             ev_wiz.with_context(today="2026-10-26").action_send_event()
+
+    def test_07_cron_incoming_bills_and_supplier_auto_post(self):
+        """Test automatic incoming bill sync cron and supplier auto-post validation."""
+        tax_in21 = self.env["account.tax"].search(
+            [
+                ("company_id", "=", self.company.id),
+                ("type_tax_use", "=", "purchase"),
+                ("amount", "=", 21.0),
+                ("spfe_is_surcharge", "=", False),
+                ("spfe_is_withholding", "=", False),
+            ],
+            limit=1,
+        )
+        auto_supp = (
+            self.env["res.partner"]
+            .with_company(self.company)
+            .create(
+                {
+                    "name": "Proveedor AutoPost S.L.",
+                    "vat": "ESG87846952",
+                    "street": "Calle Mayor 10",
+                    "city": "Madrid",
+                    "zip": "28001",
+                    "country_id": self.country_es.id,
+                    "spfe_auto_post_bills": True,
+                    "spfe_purchase_tax_id": tax_in21.id,
+                }
+            )
+        )
+        self.assertTrue(auto_supp.spfe_auto_post_bills)
+
+        sample_out = self._create_spfe_invoice()
+        sample_out.action_post()
+        base_ubl = self.env["base.ubl"].spfe_generate_invoice_ubl_xml(sample_out)
+        ubl_ok = (
+            base_ubl.replace(sample_out.name.encode(), b"AUTO/2026/0001")
+            .replace(b"B12345674", b"G87846952")
+            .replace(b"Acysos SPFE Test S.L.", b"Proveedor AutoPost S.L.")
+        )
+        query_ds_1 = (
+            b'<?xml version="1.0" encoding="UTF-8"?>\n'
+            b"<DocumentStatus xmlns="
+            b'"urn:oasis:names:specification:ubl:schema:xsd:DocumentStatus-2"\n'
+            b"    xmlns:cac="
+            b'"urn:oasis:names:specification:ubl:schema:xsd:'
+            b'CommonAggregateComponents-2"\n'
+            b"    xmlns:cbc="
+            b'"urn:oasis:names:specification:ubl:schema:xsd:'
+            b'CommonBasicComponents-2">\n'
+            b"    <cbc:ID>Q-AUTO-1</cbc:ID>\n"
+            b"    <cbc:IssueDate>2026-10-25</cbc:IssueDate>\n"
+            b"    <cac:DocumentResponse>\n"
+            b"        <cac:Response><cac:Status>"
+            b"<cbc:StatusReasonCode>200</cbc:StatusReasonCode>"
+            b"</cac:Status></cac:Response>\n"
+            b"        <cac:DocumentReference><cbc:ID/></cac:DocumentReference>\n"
+            b"    </cac:DocumentResponse>\n"
+            b"    <cac:AdditionalDocumentResponse>\n"
+            b"        <cac:Response>"
+            b"<cbc:ResponseCode>ACCEPTED</cbc:ResponseCode>"
+            b"</cac:Response>\n"
+            b"        <cac:DocumentReference>\n"
+            b"            <cbc:ID>AUTO/2026/0001</cbc:ID>\n"
+            b"            <cbc:IssueDate>2026-10-20</cbc:IssueDate>\n"
+            b"            <cbc:ReferencedDocumentInternalAddress>"
+            b"LOCGENV1:C:AUTOPOST01=="
+            b"</cbc:ReferencedDocumentInternalAddress>\n"
+            b"            <cac:IssuerParty><cac:PartyTaxScheme>"
+            b"<cbc:CompanyID>G87846952</cbc:CompanyID>"
+            b"<cac:TaxScheme/></cac:PartyTaxScheme></cac:IssuerParty>\n"
+            b"        </cac:DocumentReference>\n"
+            b"    </cac:AdditionalDocumentResponse>\n"
+            b"</DocumentStatus>"
+        )
+
+        self.company.spfe_auto_download_bills = True
+        sub_model = self.env["l10n.es.spfe.submission"]
+        with patch.object(
+            type(self.env["l10n.es.spfe.soap"]),
+            "_post_spfe_http",
+            side_effect=[
+                _build_mock_multipart_response(query_ds_1),
+                _build_mock_multipart_response_multi(
+                    [("respuesta0.xml", query_ds_1), ("factura1.xml", ubl_ok)]
+                ),
+            ],
+        ):
+            sub_model._cron_download_incoming_spfe_bills()
+
+        self.assertTrue(self.company.spfe_last_bill_sync_date)
+        bill_ok = self.env["account.move"].search(
+            [("spfe_locator", "=", "LOCGENV1:C:AUTOPOST01==")], limit=1
+        )
+        self.assertEqual(bill_ok.state, "posted")
+        self.assertAlmostEqual(bill_ok.amount_total, sample_out.amount_total, places=2)
+
+        # Mismatched PayableAmount stays safely in draft with chatter explanation
+        ubl_mismatch = ubl_ok.replace(b"AUTO/2026/0001", b"AUTO/2026/0002").replace(
+            b"<cbc:PayableAmount",
+            b'<cbc:PrepaidAmount currencyID="EUR">5.00</cbc:PrepaidAmount>'
+            b"<cbc:PayableAmount",
+        )
+        query_ds_2 = query_ds_1.replace(b"AUTO/2026/0001", b"AUTO/2026/0002").replace(
+            b"LOCGENV1:C:AUTOPOST01==", b"LOCGENV1:C:AUTOPOST02=="
+        )
+        with patch.object(
+            type(self.env["l10n.es.spfe.soap"]),
+            "_post_spfe_http",
+            side_effect=[
+                _build_mock_multipart_response(query_ds_2),
+                _build_mock_multipart_response_multi(
+                    [("respuesta0.xml", query_ds_2), ("factura1.xml", ubl_mismatch)]
+                ),
+            ],
+        ):
+            sub_model._cron_download_incoming_spfe_bills()
+
+        bill_bad = self.env["account.move"].search(
+            [("spfe_locator", "=", "LOCGENV1:C:AUTOPOST02==")], limit=1
+        )
+        self.assertEqual(bill_bad.state, "draft")
+        self.assertTrue(
+            any("PayableAmount" in (msg.body or "") for msg in bill_bad.message_ids)
+        )
+
+        # Transient network error in cron is isolated via savepoint
+        with (
+            mute_logger("odoo.addons.l10n_es_spfe.models.spfe_submission"),
+            patch.object(
+                type(self.env["l10n.es.spfe.soap"]),
+                "_post_spfe_http",
+                side_effect=UserError("SPFE temporary outage"),
+            ),
+        ):
+            sub_model._cron_download_incoming_spfe_bills()
+
+    def test_08_company_and_move_validation_branches(self):
+        """Cover company helpers, payment mode fallback, and move guard branches."""
+        # Company sender VAT, empty legal form, and extra Spanish tax auto-mapping
+        self.company.spfe_sender_vat = " b99887766 "
+        self.assertEqual(self.company._get_spfe_sender_party_id(), "B99887766")
+        self.company.spfe_sender_vat = False
+        prev_legal = self.company.spfe_company_legal_form
+        self.company.spfe_company_legal_form = False
+        self.company._get_spfe_legal_form_text()
+        self.company.spfe_company_legal_form = prev_legal
+
+        wth_rent = self.env["account.tax"].create(
+            {
+                "name": "IRPF 19% Alquiler Test",
+                "description": "Retención alquiler 115",
+                "amount": -19.0,
+                "amount_type": "percent",
+                "type_tax_use": "sale",
+                "l10n_es_type": "retencion",
+                "spfe_withholding_type": False,
+                "company_id": self.company.id,
+            }
+        )
+        ns_tax = self.env["account.tax"].create(
+            {
+                "name": "IVA No Sujeto Art 7",
+                "amount": 0.0,
+                "amount_type": "percent",
+                "type_tax_use": "sale",
+                "l10n_es_type": "no_sujeto",
+                "company_id": self.company.id,
+            }
+        )
+        self.company.action_configure_spfe_spanish_taxes()
+        self.assertEqual(wth_rent.spfe_withholding_type, "06")
+        self.assertEqual(ns_tax.unece_categ_code, "O")
+
+        # Payment term due date, VAT key normalization, and payment mode IBAN fallback
+        pterm = self.env["account.payment.term"].create(
+            {"name": "15 Days SPFE", "company_id": self.company.id}
+        )
+        inv_pt = self._create_spfe_invoice(
+            invoice_payment_term_id=pterm.id, partner_bank_id=False
+        )
+        self.assertEqual(inv_pt._get_spfe_due_date(), inv_pt.invoice_date_due)
+        self.assertEqual(inv_pt._normalize_spfe_vat_key("ES-B12345674"), "B12345674")
+        self.assertEqual(inv_pt._get_spfe_payment_means_info(), ("10", False))
+        pm_30 = self.env["account.payment.method"].search(
+            [("payment_type", "=", "inbound")], limit=1
+        )
+        unece_30 = self.env["unece.code.list"].search(
+            [("type", "=", "payment_means"), ("code", "=", "30")], limit=1
+        )
+        if pm_30 and unece_30:
+            pm_30.unece_id = unece_30.id
+            bank_journal = self.env["account.journal"].search(
+                [("company_id", "=", self.company.id), ("type", "=", "bank")],
+                limit=1,
+            )
+            pmode = self.env["account.payment.mode"].create(
+                {
+                    "name": "Transfer SPFE",
+                    "company_id": self.company.id,
+                    "payment_method_id": pm_30.id,
+                    "bank_account_link": "variable",
+                }
+            )
+            inv_pt.payment_mode_id = pmode.id
+            self.assertEqual(inv_pt._get_spfe_payment_means_info(), ("1", False))
+            if bank_journal:
+                bank_journal.bank_account_id = self.company_bank.id
+                pmode.variable_journal_ids = [Command.set(bank_journal.ids)]
+                self.assertEqual(inv_pt._get_spfe_payment_means_info()[0], "30")
+
+        # Address & invoice readiness guards + non-customer move guards
+        with self.assertRaises(UserError):
+            inv_pt._check_spfe_invoice_ready()
+        no_street = self.env["res.partner"].create(
+            {
+                "name": "Sin Calle S.L.",
+                "vat": "ESA12345674",
+                "zip": "28001",
+                "city": "Madrid",
+                "country_id": self.country_es.id,
+            }
+        )
+        inv_nostreet = self._create_spfe_invoice(partner=no_street)
+        inv_nostreet.action_post()
+        with self.assertRaises(UserError):
+            inv_nostreet._check_spfe_party_addresses()
+
+        inv_supl_only = self._create_spfe_invoice(
+            lines=[
+                {
+                    "product_id": self.product.id,
+                    "name": "Solo suplido",
+                    "quantity": 1.0,
+                    "price_unit": 10.0,
+                    "spfe_collection_line_type": "SUPL",
+                    "tax_ids": [Command.clear()],
+                }
+            ]
+        )
+        inv_supl_only.action_post()
+        with self.assertRaises(UserError):
+            inv_supl_only._check_spfe_invoice_ready()
+
+        bill_guard = self._create_spfe_invoice(
+            move_type="in_invoice", partner_bank_id=False
+        )
+        bill_guard.action_post()
+        for method in (
+            "action_spfe_generate_ubl_xml",
+            "action_spfe_validate_pre",
+            "action_spfe_send_invoice",
+            "action_spfe_query_status",
+        ):
+            with self.assertRaises(UserError):
+                getattr(bill_guard, method)()
+
+        # Multi-invoice UBL generation returns False; PRE error & window actions
+        inv_pt.action_post()
+        inv_second = self._create_spfe_invoice()
+        inv_second.action_post()
+        self.assertFalse((inv_pt | inv_second).action_spfe_generate_ubl_xml())
+
+        rej_pre = SAMPLE_SEND_OK_DS.replace(
+            b"<cbc:ResponseCode>200</cbc:ResponseCode>",
+            b"<cbc:ResponseCode>400</cbc:ResponseCode>",
+        ).replace(
+            b"<cbc:DocumentStatusCode>200</cbc:DocumentStatusCode>",
+            b"<cbc:DocumentStatusCode>400</cbc:DocumentStatusCode>",
+        ) % {b"inv_name": inv_pt.name.encode()}
+        soap_rej = (
+            b'<env:Envelope xmlns:env="http://www.w3.org/2003/05/soap-envelope">'
+            b"<env:Header/><env:Body>"
+            + rej_pre.split(b"?>", 1)[-1].strip()
+            + b"</env:Body></env:Envelope>"
+        )
+        with patch.object(
+            type(self.env["l10n.es.spfe.soap"]),
+            "_post_spfe_http",
+            return_value=(200, {"Content-Type": "application/soap+xml"}, soap_rej),
+        ):
+            inv_pt.action_spfe_validate_pre()
+        self.assertTrue(inv_pt.spfe_last_error)
+
+        ok_pt = SAMPLE_SEND_OK_DS % {b"inv_name": inv_pt.name.encode()}
+        with patch.object(
+            type(self.env["l10n.es.spfe.soap"]),
+            "_post_spfe_http",
+            return_value=_build_mock_multipart_response(ok_pt),
+        ):
+            inv_pt.action_spfe_send_invoice()
+        with self.assertRaises(UserError):
+            inv_pt.action_spfe_validate_pre()
+        with self.assertRaises(UserError):
+            inv_pt._send_spfe_batch(self.company)
+        self.assertEqual(
+            inv_pt.action_open_spfe_cancel_wizard()["res_model"],
+            "l10n.es.spfe.cancel.wizard",
+        )
+        self.assertEqual(
+            inv_pt.action_open_spfe_event_wizard()["res_model"],
+            "l10n.es.spfe.event.wizard",
+        )
+
+        # Download by ID without DocumentStatus updates existing attachment
+        ubl_pt = self.env["base.ubl"].spfe_generate_invoice_ubl_xml(inv_pt)
+        with patch.object(
+            type(self.env["l10n.es.spfe.soap"]),
+            "_post_spfe_http",
+            return_value=_build_mock_multipart_response_multi(
+                [("factura0.xml", ubl_pt)]
+            ),
+        ):
+            inv_pt.action_spfe_download_by_id()
+
+    def test_09_wizard_guards_sync_dedup_and_autopost_edges(self):
+        """Cover event/cancel/sync wizard edge cases and manual bill deduplication."""
+        # Cancel wizard on unsent invoice & missing DocumentStatus
+        inv = self._create_spfe_invoice()
+        inv.action_post()
+        cwiz = self.env["l10n.es.spfe.cancel.wizard"].create(
+            {"move_id": inv.id, "effective_date": "2026-10-26", "reason": "Test"}
+        )
+        with self.assertRaises(UserError):
+            cwiz.action_confirm_cancel()
+
+        # Event wizard customer role validations
+        empty_ev = self.env["l10n.es.spfe.event.wizard"].new({})
+        empty_ev._onchange_move_id_defaults()
+        bill = self._create_spfe_invoice(
+            move_type="in_invoice", ref="B-EV-01", partner_bank_id=False
+        )
+        bill.action_post()
+        ev_bill = self.env["l10n.es.spfe.event.wizard"].create(
+            {"move_id": bill.id, "response_code": "SETTLEMENT"}
+        )
+        ev_bill._onchange_move_id_defaults()
+        self.assertEqual(ev_bill.response_code, "PAYMENT")
+        ev_bill.response_code = "SETTLEMENT"
+        with self.assertRaises(UserError):
+            ev_bill.action_send_event()
+        ev_bill.response_code = "PAYMENT"
+        ev_bill.effective_date = False
+        with self.assertRaises(UserError):
+            ev_bill.action_send_event()
+        ev_bill.effective_date = "2026-10-25"
+        ev_bill.due_date = False
+        with self.assertRaises(UserError):
+            ev_bill.with_context(today="2026-10-26").action_send_event()
+        ev_bill.response_code = "REJECTION"
+        ev_bill.effective_date = "2026-10-20"
+        with self.assertRaises(UserError):
+            ev_bill.with_context(today="2026-10-26").action_send_event()
+        ev_bill.effective_date = "2026-10-25"
+        with (
+            patch.object(
+                type(self.env["l10n.es.spfe.soap"]),
+                "_post_spfe_http",
+                return_value=_build_mock_multipart_response_multi([]),
+            ),
+            self.assertRaises(UserError),
+        ):
+            ev_bill.with_context(today="2026-10-26").action_send_event()
+
+        # Sync wizard: invalid dates, empty attachments, supplier query action,
+        # and deduplication linking an existing manual vendor bill
+        swiz_bad = self.env["l10n.es.spfe.sync.wizard"].create(
+            {
+                "company_id": self.company.id,
+                "date_start": "2026-10-31",
+                "date_end": "2026-10-01",
+            }
+        )
+        with self.assertRaises(UserError):
+            swiz_bad.action_sync_spfe_invoices()
+
+        swiz_sup = self.env["l10n.es.spfe.sync.wizard"].create(
+            {
+                "company_id": self.company.id,
+                "role": "AccountingSupplierParty",
+                "date_filter": "IssueDate",
+                "date_start": "2026-10-06",
+                "date_end": "2026-10-31",
+            }
+        )
+        with patch.object(
+            type(self.env["l10n.es.spfe.soap"]),
+            "_post_spfe_http",
+            return_value=_build_mock_multipart_response_multi([]),
+        ):
+            self.assertTrue(swiz_sup.action_sync_spfe_invoices())
+
+        ds_sup = SAMPLE_SEND_OK_DS % {b"inv_name": inv.name.encode()}
+        with patch.object(
+            type(self.env["l10n.es.spfe.soap"]),
+            "_post_spfe_http",
+            return_value=_build_mock_multipart_response(ds_sup),
+        ):
+            act_sub = swiz_sup.action_sync_spfe_invoices()
+        self.assertEqual(act_sub["res_model"], "l10n.es.spfe.submission")
+
+        # Existing manual vendor bill is linked instead of duplicated on sync
+        ubl_bill = (
+            self.env["base.ubl"]
+            .spfe_generate_invoice_ubl_xml(inv)
+            .replace(inv.name.encode(), b"B-EV-01")
+            .replace(b"B12345674", b"A12345674")
+            .replace(b"Acysos SPFE Test S.L.", b"Cliente Nacional S.A.")
+        )
+        q_dedup = SAMPLE_SEND_OK_DS.replace(
+            b"LOCGENV1:O:TESTLOCATOR123==", b"LOCGENV1:C:DEDUPLOC01=="
+        ).replace(b"B12345674", b"A12345674") % {b"inv_name": b"B-EV-01"}
+        swiz_in = self.env["l10n.es.spfe.sync.wizard"].create(
+            {
+                "company_id": self.company.id,
+                "role": "AccountingCustomerParty",
+                "date_start": "2026-10-06",
+                "date_end": "2026-10-31",
+            }
+        )
+        with patch.object(
+            type(self.env["l10n.es.spfe.soap"]),
+            "_post_spfe_http",
+            side_effect=[
+                _build_mock_multipart_response(q_dedup),
+                _build_mock_multipart_response_multi([("factura1.xml", ubl_bill)]),
+            ],
+        ):
+            swiz_in.action_sync_spfe_invoices()
+        self.assertEqual(bill.spfe_locator, "LOCGENV1:C:DEDUPLOC01==")

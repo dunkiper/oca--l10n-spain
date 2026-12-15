@@ -292,7 +292,8 @@ class AccountMove(models.Model):
         if config["test_enable"]:
             return
         cron = self.env.ref(
-            "l10n_es_spfe.ir_cron_spfe_send_pending", raise_if_not_found=False
+            "l10n_es_spfe.ir_cron_spfe_send_pending_invoices",
+            raise_if_not_found=False,
         )
         if cron:
             cron.sudo()._trigger()

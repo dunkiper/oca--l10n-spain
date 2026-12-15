@@ -23,6 +23,14 @@
                                 invisible="not spfe_enabled"
                             />
                             <field
+                                name="spfe_auto_download_bills"
+                                invisible="not spfe_enabled"
+                            />
+                            <field
+                                name="spfe_last_bill_sync_date"
+                                invisible="not spfe_enabled or not spfe_auto_download_bills"
+                            />
+                            <field
                                 name="spfe_start_date"
                                 invisible="not spfe_enabled"
                             />
