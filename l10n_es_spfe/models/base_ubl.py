@@ -1106,7 +1106,7 @@ class BaseUblSpfe(models.AbstractModel):
 
     @api.model
     def _spfe_parse_ubl_invoice_line(
-        self, line_node, ns, company, sign, inv_id, wth_taxes=None
+        self, line_node, ns, company, sign, inv_id, wth_taxes=None, partner=None
     ):
         qty = sign * float(
             self._spfe_xpath_text(line_node, "cbc:InvoicedQuantity", ns) or "1"
@@ -1133,7 +1133,7 @@ class BaseUblSpfe(models.AbstractModel):
         categ = self._spfe_xpath_text(
             line_node, "cac:Item/cac:ClassifiedTaxCategory/cbc:ID", ns
         )
-        taxes = self._spfe_match_purchase_tax(company, categ, pct)
+        taxes = self._spfe_match_purchase_tax(company, categ, pct, partner=partner)
         if wth_taxes and not float_is_zero(line_ext, precision_digits=2):
             taxes |= wth_taxes
         return (
@@ -1196,7 +1196,13 @@ class BaseUblSpfe(models.AbstractModel):
 
         line_vals = [
             self._spfe_parse_ubl_invoice_line(
-                ln_node, ns, company, sign, inv_id, wth_taxes=wth_taxes
+                ln_node,
+                ns,
+                company,
+                sign,
+                inv_id,
+                wth_taxes=wth_taxes,
+                partner=partner,
             )
             for ln_node in root.xpath("cac:InvoiceLine", namespaces=ns)
         ]
@@ -1264,8 +1270,8 @@ class BaseUblSpfe(models.AbstractModel):
         )
 
     @api.model
-    def _spfe_match_purchase_tax(self, company, categ, percent):
-        """Return a purchase tax only when unambiguously matched (never at random)."""
+    def _spfe_match_purchase_tax(self, company, categ, percent, partner=None):
+        """Return a purchase tax only when unambiguously matched or configured."""
         domain = [
             ("company_id", "=", company.id),
             ("type_tax_use", "=", "purchase"),
@@ -1281,7 +1287,27 @@ class BaseUblSpfe(models.AbstractModel):
             if len(exact) == 1:
                 return exact
         candidates = self.env["account.tax"].search(domain, limit=2)
-        return candidates if len(candidates) == 1 else self.env["account.tax"]
+        if len(candidates) == 1:
+            return candidates
+        if partner:
+            comm = partner.with_company(company).commercial_partner_id
+            ptax = comm.spfe_purchase_tax_id
+            if ptax and float_is_zero(ptax.amount - percent, precision_digits=2):
+                if (
+                    not categ
+                    or not ptax.unece_categ_code
+                    or ptax.unece_categ_code == categ
+                ):
+                    return ptax
+            ctax = company.account_purchase_tax_id
+            if (
+                comm.spfe_auto_post_bills
+                and ctax
+                and (not categ or categ == "S")
+                and float_is_zero(ctax.amount - percent, precision_digits=2)
+            ):
+                return ctax
+        return self.env["account.tax"]
 
     @api.model
     def _spfe_match_purchase_withholding_tax(self, company, percent, wth_code=False):

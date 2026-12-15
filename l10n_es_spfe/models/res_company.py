@@ -36,6 +36,18 @@ class ResCompany(models.Model):
         help="Automatically communicate full invoice collection (SETTLEMENT) "
         "and full bill payment (PAYMENT) to AEAT SPFE via scheduled action.",
     )
+    spfe_auto_download_bills = fields.Boolean(
+        string="Auto-Download Vendor Bills from SPFE",
+        default=False,
+        tracking=True,
+        help="Automatically query and download incoming vendor bills from "
+        "AEAT SPFE via scheduled action.",
+    )
+    spfe_last_bill_sync_date = fields.Date(
+        string="Last SPFE Bill Sync Date",
+        help="Last registration date synced automatically from AEAT SPFE for "
+        "incoming vendor bills.",
+    )
     spfe_start_date = fields.Date(
         string="SPFE Start Date",
         default="2026-10-06",

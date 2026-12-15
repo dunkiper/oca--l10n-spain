@@ -2,6 +2,7 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
 import logging
+from datetime import timedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError
@@ -162,6 +163,55 @@ class L10nEsSpfeSubmission(models.Model):
                 if pay_moves:
                     pay_moves._auto_send_spfe_payment_status_safe()
                     self._commit_if_allowed()
+        return True
+
+    @api.model
+    def _cron_download_company_bills(self, company):
+        today = fields.Date.context_today(self)
+        min_date = company.spfe_start_date or today
+        if company.spfe_last_bill_sync_date:
+            start = company.spfe_last_bill_sync_date - timedelta(days=1)
+        else:
+            start = today - timedelta(days=7)
+        date_start = max(min_date, start)
+        date_end = max(today, date_start)
+        try:
+            with self.env.cr.savepoint():
+                wiz = (
+                    self.env["l10n.es.spfe.sync.wizard"]
+                    .with_company(company)
+                    .create(
+                        {
+                            "company_id": company.id,
+                            "role": "AccountingCustomerParty",
+                            "date_filter": "RegistrationDate",
+                            "date_start": date_start,
+                            "date_end": date_end,
+                            "download_and_import_bills": True,
+                        }
+                    )
+                )
+                wiz.action_sync_spfe_invoices()
+                company.spfe_last_bill_sync_date = date_end
+        except Exception as err:  # noqa: BLE001
+            _logger.warning(
+                "SPFE cron vendor bill sync failed for %s: %s",
+                company.display_name,
+                err,
+            )
+        self._commit_if_allowed()
+
+    @api.model
+    def _cron_download_incoming_spfe_bills(self):
+        """Automatically query and download incoming vendor bills from AEAT SPFE."""
+        companies = self.env["res.company"].search(
+            [
+                ("spfe_enabled", "=", True),
+                ("spfe_auto_download_bills", "=", True),
+            ]
+        )
+        for company in companies:
+            self._cron_download_company_bills(company)
         return True
 
 
