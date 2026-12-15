@@ -142,13 +142,23 @@ Usage
     ``DEFAULT`` o sus anulaciones indicando opciones avanzadas (acuerdo
     de financiación, fechas de recepción, etc.).
 
-- **Consulta y descarga de facturas recibidas**:
+- **Consulta, descarga automática y autocontabilización de facturas
+  recibidas**:
 
-  - Desde *Facturación > Informes > AEAT > SPFE (Factura Electrónica) >
-    Query / Download SPFE Invoices*, consulte facturas por rango de
-    fechas y descargue automáticamente las facturas UBL recibidas
-    creando facturas de proveedor en borrador (o vinculándolas si ya
-    estaban registradas).
+  - Si activa **Auto-Download Vendor Bills from SPFE** en la compañía,
+    una tarea programada consulta periódicamente las nuevas facturas
+    recibidas registradas en el SPFE (``RegistrationDate``) y descarga
+    sus XML UBL 2.5 creando automáticamente las facturas de proveedor en
+    borrador (o vinculándolas si ya existían).
+  - Si en la ficha de un proveedor de confianza activa **Auto-Post SPFE
+    Vendor Bills** (con opción de indicar su impuesto de compra
+    habitual), las facturas descargadas se contabilizan automáticamente
+    siempre que todas las líneas tengan cuenta e impuesto asignados y
+    los importes cuadren al céntimo con el ``LegalMonetaryTotal`` del
+    XML.
+  - También puede lanzar la consulta manualmente desde *Facturación >
+    Informes > AEAT > SPFE (Factura Electrónica) > Query / Download SPFE
+    Invoices*.
   - Desde **Acción > Descargar UBL de SPFE (por ID)** en cualquier
     factura contabilizada puede recuperar y adjuntar su XML UBL 2.5
     oficial mediante ``DownloadInvoicesByIDSOAP``.

@@ -1,10 +1,10 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 19.0\n"
+"Project-Id-Version: Odoo Server 18.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-24 13:56+0000\n"
-"PO-Revision-Date: 2026-11-24 14:00+0000\n"
+"POT-Creation-Date: 2026-12-12 10:25+0000\n"
+"PO-Revision-Date: 2026-12-12 10:30+0000\n"
 "Last-Translator: Acysos S.L. <info@acysos.com>\n"
 "Language-Team: Spanish\n"
 "Language: es\n"
@@ -87,6 +87,11 @@ msgid "AEAT SPFE returned HTTP %(code)s: %(body)s"
 msgstr "AEAT SPFE devolvió HTTP %(code)s: %(body)s"
 
 #. module: l10n_es_spfe
+#: model:ir.actions.server,name:l10n_es_spfe.ir_cron_spfe_download_incoming_bills_ir_actions_server
+msgid "AEAT SPFE: Download incoming electronic vendor bills"
+msgstr "AEAT SPFE: Descargar facturas electrónicas de proveedor recibidas"
+
+#. module: l10n_es_spfe
 #: model:ir.actions.server,name:l10n_es_spfe.ir_cron_spfe_send_pending_invoices_ir_actions_server
 msgid "AEAT SPFE: Send pending electronic invoices"
 msgstr "AEAT SPFE: Enviar facturas electrónicas pendientes"
@@ -160,6 +165,17 @@ msgid "Attachment Count"
 msgstr "Nº de adjuntos"
 
 #. module: l10n_es_spfe
+#: model:ir.model.fields,field_description:l10n_es_spfe.field_res_company__spfe_auto_download_bills
+msgid "Auto-Download Vendor Bills from SPFE"
+msgstr "Descargar automáticamente facturas de proveedor desde SPFE"
+
+#. module: l10n_es_spfe
+#: model:ir.model.fields,field_description:l10n_es_spfe.field_res_partner__spfe_auto_post_bills
+#: model:ir.model.fields,field_description:l10n_es_spfe.field_res_users__spfe_auto_post_bills
+msgid "Auto-Post SPFE Vendor Bills"
+msgstr "Autocontabilizar facturas de proveedor SPFE"
+
+#. module: l10n_es_spfe
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_res_company__spfe_auto_send_payment
 msgid "Auto-Send Full Collection / Payment to SPFE"
 msgstr "Comunicar automáticamente cobro / pago completo a SPFE"
@@ -187,6 +203,26 @@ msgid ""
 msgstr ""
 "Descargar automáticamente el XML UBL 2.5 por localizador "
 "(DownloadInvoicesByLOCSOAP) e importar las facturas de proveedor faltantes."
+
+#. module: l10n_es_spfe
+#: model:ir.model.fields,help:l10n_es_spfe.field_res_partner__spfe_auto_post_bills
+#: model:ir.model.fields,help:l10n_es_spfe.field_res_users__spfe_auto_post_bills
+msgid ""
+"Automatically post incoming vendor bills downloaded from AEAT SPFE when all "
+"lines have accounts/taxes assigned and totals match the UBL XML."
+msgstr ""
+"Contabilizar automáticamente las facturas de proveedor descargadas del SPFE "
+"de la AEAT cuando todas las líneas tengan cuenta e impuestos asignados y los"
+" totales cuadren con el XML UBL."
+
+#. module: l10n_es_spfe
+#: model:ir.model.fields,help:l10n_es_spfe.field_res_company__spfe_auto_download_bills
+msgid ""
+"Automatically query and download incoming vendor bills from AEAT SPFE via "
+"scheduled action."
+msgstr ""
+"Consultar y descargar automáticamente las facturas de proveedor recibidas en"
+" el SPFE de la AEAT mediante acción planificada."
 
 #. module: l10n_es_spfe
 #: model:ir.model.fields,help:l10n_es_spfe.field_account_bank_statement_line__spfe_rectified_move_ids
@@ -452,6 +488,12 @@ msgid "DEFAULT - Impago (Emisor)"
 msgstr "DEFAULT - Impago (Emisor)"
 
 #. module: l10n_es_spfe
+#: model:ir.model.fields,field_description:l10n_es_spfe.field_res_partner__spfe_purchase_tax_id
+#: model:ir.model.fields,field_description:l10n_es_spfe.field_res_users__spfe_purchase_tax_id
+msgid "Default SPFE Purchase Tax"
+msgstr "Impuesto de compra SPFE por defecto"
+
+#. module: l10n_es_spfe
 #: model:ir.model.fields,help:l10n_es_spfe.field_account_tax__spfe_registration_key_id
 msgid "Default SPFE regime key (REGI) associated with this tax."
 msgstr "Clave de régimen SPFE (REGI) por defecto asociada a este impuesto."
@@ -653,6 +695,17 @@ msgid ""
 msgstr ""
 "Facturación de las prestaciones de servicios de agencias de viaje que actúan"
 " como mediadoras en nombre y por cuenta ajena (D.A.4ª RD1619/2012)"
+
+#. module: l10n_es_spfe
+#: model:ir.model.fields,help:l10n_es_spfe.field_res_partner__spfe_purchase_tax_id
+#: model:ir.model.fields,help:l10n_es_spfe.field_res_users__spfe_purchase_tax_id
+msgid ""
+"Fallback purchase VAT tax used on incoming SPFE vendor bills for this "
+"supplier when multiple purchase taxes share the same rate."
+msgstr ""
+"Impuesto de IVA de compras empleado en las facturas recibidas por SPFE de "
+"este proveedor cuando existan varios impuestos de compra con el mismo "
+"porcentaje."
 
 #. module: l10n_es_spfe
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_l10n_es_spfe_sync_wizard__date_filter
@@ -886,6 +939,11 @@ msgid "Journal Item"
 msgstr "Apunte contable"
 
 #. module: l10n_es_spfe
+#: model:ir.model.fields,field_description:l10n_es_spfe.field_res_company__spfe_last_bill_sync_date
+msgid "Last SPFE Bill Sync Date"
+msgstr "Última fecha de sincronización de facturas SPFE"
+
+#. module: l10n_es_spfe
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_l10n_es_spfe_cancel_wizard__write_uid
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_l10n_es_spfe_event_wizard__write_uid
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_l10n_es_spfe_registration_key__write_uid
@@ -904,6 +962,15 @@ msgstr "Última actualización por"
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_l10n_es_spfe_sync_wizard__write_date
 msgid "Last Updated on"
 msgstr "Última actualización el"
+
+#. module: l10n_es_spfe
+#: model:ir.model.fields,help:l10n_es_spfe.field_res_company__spfe_last_bill_sync_date
+msgid ""
+"Last registration date synced automatically from AEAT SPFE for incoming "
+"vendor bills."
+msgstr ""
+"Última fecha de registro sincronizada automáticamente desde el SPFE de la "
+"AEAT para facturas de proveedor recibidas."
 
 #. module: l10n_es_spfe
 #: model:ir.model.fields,help:l10n_es_spfe.field_account_bank_statement_line__spfe_refund_type
@@ -1760,6 +1827,12 @@ msgstr "Impuesto de retención SPFE (IRPF/IS)"
 
 #. module: l10n_es_spfe
 #. odoo-python
+#: code:addons/l10n_es_spfe/wizards/spfe_sync_invoices_wizard.py:0
+msgid "SPFE automatic posting skipped (left in draft): %(reason)s."
+msgstr "Autocontabilización SPFE omitida (dejada en borrador): %(reason)s."
+
+#. module: l10n_es_spfe
+#. odoo-python
 #: code:addons/l10n_es_spfe/models/spfe_registration_key.py:0
 msgid "SPFE regime key %(code)s already exists for %(qual)s."
 msgstr "La clave de régimen SPFE %(code)s ya existe para %(qual)s."
@@ -2141,3 +2214,27 @@ msgstr "ID de mensaje ebMS"
 #: code:addons/l10n_es_spfe/wizards/spfe_sync_invoices_wizard.py:0
 msgid "id"
 msgstr "ID"
+
+#. module: l10n_es_spfe
+#. odoo-python
+#: code:addons/l10n_es_spfe/wizards/spfe_sync_invoices_wizard.py:0
+msgid "missing expense account on one or more lines"
+msgstr "falta la cuenta de gasto en una o más líneas"
+
+#. module: l10n_es_spfe
+#. odoo-python
+#: code:addons/l10n_es_spfe/wizards/spfe_sync_invoices_wizard.py:0
+msgid "total amount does not match UBL PayableAmount"
+msgstr "el importe total no coincide con el PayableAmount del UBL"
+
+#. module: l10n_es_spfe
+#. odoo-python
+#: code:addons/l10n_es_spfe/wizards/spfe_sync_invoices_wizard.py:0
+msgid "unmapped purchase VAT tax for rate %(pct)s%%"
+msgstr "impuesto de IVA de compra sin mapear para el tipo %(pct)s%%"
+
+#. module: l10n_es_spfe
+#. odoo-python
+#: code:addons/l10n_es_spfe/wizards/spfe_sync_invoices_wizard.py:0
+msgid "untaxed amount does not match UBL TaxExclusiveAmount"
+msgstr "la base imponible no coincide con el TaxExclusiveAmount del UBL"

@@ -2,13 +2,16 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
 import base64
+import logging
 import re
 
 from lxml import etree
 
 from odoo import fields, models
 from odoo.exceptions import UserError
-from odoo.tools import split_every
+from odoo.tools import float_is_zero, split_every
+
+_logger = logging.getLogger(__name__)
 
 
 class L10nEsSpfeSyncWizard(models.TransientModel):
@@ -263,11 +266,12 @@ class L10nEsSpfeSyncWizard(models.TransientModel):
             ],
             limit=1,
         )
+        is_new_bill = not bool(bill)
         if bill:
             bill.write({"spfe_state": "sent", "spfe_locator": loc})
         else:
             vals.update({"spfe_state": "sent", "spfe_locator": loc})
-            bill = self.env["account.move"].create(vals)
+            bill = self.env["account.move"].with_company(company).create(vals)
         safe_ref = re.sub(r"[^A-Za-z0-9_.-]", "_", bill.ref or f"bill_{bill.id}")
         att = self.env["ir.attachment"].create(
             {
@@ -292,4 +296,72 @@ class L10nEsSpfeSyncWizard(models.TransientModel):
                 "payload_xml": inv_xml.decode("utf-8"),
             }
         )
+        if is_new_bill:
+            self._try_auto_post_spfe_bill(bill, company, inv_root, ns)
         return bill
+
+    def _check_spfe_bill_auto_post_ready(self, bill, inv_root, ns):
+        ubl_helper = self.env["base.ubl"]
+        prod_lines = bill.invoice_line_ids.filtered(
+            lambda ln: ln.display_type == "product"
+        )
+        if not prod_lines or any(not ln.account_id for ln in prod_lines):
+            return self.env._("missing expense account on one or more lines")
+        xml_lines = inv_root.xpath("cac:InvoiceLine", namespaces=ns)
+        for idx, xml_ln in enumerate(xml_lines):
+            pct = float(
+                ubl_helper._spfe_xpath_text(
+                    xml_ln, "cac:Item/cac:ClassifiedTaxCategory/cbc:Percent", ns
+                )
+                or "0"
+            )
+            if not float_is_zero(pct, precision_digits=2) and idx < len(prod_lines):
+                vat_taxes = prod_lines[idx].tax_ids.filtered(
+                    lambda t: not t.spfe_is_withholding
+                )
+                if not vat_taxes:
+                    return self.env._(
+                        "unmapped purchase VAT tax for rate %(pct)s%%", pct=pct
+                    )
+        tax_excl_txt = ubl_helper._spfe_xpath_text(
+            inv_root, "cac:LegalMonetaryTotal/cbc:TaxExclusiveAmount", ns
+        )
+        if tax_excl_txt and bill.currency_id.compare_amounts(
+            bill.amount_untaxed, abs(float(tax_excl_txt))
+        ):
+            return self.env._("untaxed amount does not match UBL TaxExclusiveAmount")
+        payable_txt = ubl_helper._spfe_xpath_text(
+            inv_root, "cac:LegalMonetaryTotal/cbc:PayableAmount", ns
+        )
+        prepaid_txt = ubl_helper._spfe_xpath_text(
+            inv_root, "cac:LegalMonetaryTotal/cbc:PrepaidAmount", ns
+        )
+        expected_total = abs(float(payable_txt or "0") + float(prepaid_txt or "0"))
+        if payable_txt is None or bill.currency_id.compare_amounts(
+            bill.amount_total, expected_total
+        ):
+            return self.env._("total amount does not match UBL PayableAmount")
+        return False
+
+    def _try_auto_post_spfe_bill(self, bill, company, inv_root, ns):
+        comm = bill.partner_id.with_company(company).commercial_partner_id
+        if bill.state != "draft" or not comm.spfe_auto_post_bills:
+            return False
+        skip_reason = self._check_spfe_bill_auto_post_ready(bill, inv_root, ns)
+        if not skip_reason:
+            try:
+                with self.env.cr.savepoint():
+                    bill.action_post()
+                return True
+            except Exception as err:  # noqa: BLE001
+                _logger.warning(
+                    "SPFE auto-post skipped for bill %s: %s", bill.display_name, err
+                )
+                skip_reason = str(err)
+        bill.message_post(
+            body=self.env._(
+                "SPFE automatic posting skipped (left in draft): %(reason)s.",
+                reason=skip_reason,
+            )
+        )
+        return False
