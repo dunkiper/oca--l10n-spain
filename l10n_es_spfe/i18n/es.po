@@ -74,6 +74,16 @@ msgstr "Registro de envíos AEAT SPFE"
 
 #. module: l10n_es_spfe
 #. odoo-python
+#: code:addons/l10n_es_spfe/models/res_company.py:0
+msgid ""
+"AEAT SPFE limits invoice queries to 1 request per hour per role (%(role)s). "
+"Please wait %(mins)s minute(s) before querying again."
+msgstr ""
+"La SPFE de la AEAT limita las consultas de facturas a 1 petición por hora y "
+"rol (%(role)s). Espere %(mins)s minuto(s) antes de volver a consultar."
+
+#. module: l10n_es_spfe
+#. odoo-python
 #: code:addons/l10n_es_spfe/models/account_move.py:0
 #: code:addons/l10n_es_spfe/wizards/spfe_cancel_invoice_wizard.py:0
 #: code:addons/l10n_es_spfe/wizards/spfe_invoice_event_wizard.py:0
@@ -95,6 +105,15 @@ msgstr "AEAT SPFE: Descargar facturas electrónicas de proveedor recibidas"
 #: model:ir.actions.server,name:l10n_es_spfe.ir_cron_spfe_send_pending_invoices_ir_actions_server
 msgid "AEAT SPFE: Send pending electronic invoices"
 msgstr "AEAT SPFE: Enviar facturas electrónicas pendientes"
+
+#. module: l10n_es_spfe
+#: model:ir.model.fields,help:l10n_es_spfe.field_aeat_tax_agency__spfe_validation_rules_url
+msgid ""
+"AEAT dynamic table service (SPFEVALI) listing active EN 16931, Anexo I/II, "
+"and SPFE validation rules."
+msgstr ""
+"Servicio dinámico del Gestor de Tablas de la AEAT (SPFEVALI) con el listado "
+"de reglas de validación vigentes de EN 16931, Anexo I/II y SPFE."
 
 #. module: l10n_es_spfe
 #: model:ir.model.fields,help:l10n_es_spfe.field_res_company__spfe_billing_authorization_ref
@@ -138,6 +157,13 @@ msgstr "Acción necesaria"
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_l10n_es_spfe_registration_key__active
 msgid "Active"
 msgstr "Activo"
+
+#. module: l10n_es_spfe
+#: model:ir.actions.act_url,name:l10n_es_spfe.action_spfe_active_validation_rules_url
+#: model:ir.ui.menu,name:l10n_es_spfe.menu_l10n_es_spfe_validation_rules
+#: model_terms:ir.ui.view,arch_db:l10n_es_spfe.view_company_spfe_form
+msgid "Active SPFE Validation Rules (AEAT)"
+msgstr "Reglas de validación vigentes SPFE (AEAT)"
 
 #. module: l10n_es_spfe
 #: model:ir.model,name:l10n_es_spfe.model_aeat_tax_agency
@@ -375,6 +401,16 @@ msgid "Cancelled in SPFE"
 msgstr "Anulada en SPFE"
 
 #. module: l10n_es_spfe
+#. odoo-python
+#: code:addons/l10n_es_spfe/wizards/spfe_invoice_event_wizard.py:0
+msgid ""
+"Cannot report payment, settlement, or default for an invoice with a negative"
+" payable amount (BR-PAGO-8 / BR-COBRO-5 / BR-IMPAGO-5)."
+msgstr ""
+"No puede comunicarse el pago, cobro ni impago de una factura cuyo importe "
+"total a pagar sea negativo (BR-PAGO-8 / BR-COBRO-5 / BR-IMPAGO-5)."
+
+#. module: l10n_es_spfe
 #: model_terms:ir.ui.view,arch_db:l10n_es_spfe.view_spfe_cancel_invoice_wizard_form
 #: model_terms:ir.ui.view,arch_db:l10n_es_spfe.view_spfe_invoice_event_wizard_form
 #: model_terms:ir.ui.view,arch_db:l10n_es_spfe.view_spfe_sync_invoices_wizard_form
@@ -445,6 +481,15 @@ msgstr "Error de conexión al comunicar con AEAT SPFE (%(url)s): %(error)s"
 #: model:ir.model,name:l10n_es_spfe.model_res_partner
 msgid "Contact"
 msgstr "Contacto"
+
+#. module: l10n_es_spfe
+#. odoo-python
+#: code:addons/l10n_es_spfe/wizards/spfe_invoice_event_wizard.py:0
+msgid ""
+"Corrective Invoice indicator requires invoice type 384 or 471 (BR-PAGO-6)."
+msgstr ""
+"El indicador de factura rectificativa exige que el tipo de factura sea 384 o"
+" 471 (BR-PAGO-6)."
 
 #. module: l10n_es_spfe
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_l10n_es_spfe_cancel_wizard__create_uid
@@ -738,6 +783,17 @@ msgid "Goods / Services Receipt Date"
 msgstr "Fecha de recepción de bienes / servicios"
 
 #. module: l10n_es_spfe
+#. odoo-python
+#: code:addons/l10n_es_spfe/wizards/spfe_invoice_event_wizard.py:0
+msgid ""
+"Goods/services receipt date and invoice reception date are mutually "
+"exclusive; inform only one of them (BR-PAGO-9 / BR-COBRO-6 / BR-IMPAGO-6)."
+msgstr ""
+"La fecha de recepción de las mercancías/servicios y la fecha de recepción de"
+" la factura son alternativas entre sí; debe informarse solo una de ellas "
+"(BR-PAGO-9 / BR-COBRO-6 / BR-IMPAGO-6)."
+
+#. module: l10n_es_spfe
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_l10n_es_spfe_submission__has_message
 msgid "Has Message"
 msgstr "Tiene mensajes"
@@ -897,6 +953,16 @@ msgstr ""
 
 #. module: l10n_es_spfe
 #. odoo-python
+#: code:addons/l10n_es_spfe/models/account_move.py:0
+msgid ""
+"Invoice number '%(num)s' must have at most 60 printable ASCII characters "
+"(codes 32-126) without accents or special symbols (BR-ES-32)."
+msgstr ""
+"El número de factura '%(num)s' debe tener como máximo 60 caracteres ASCII "
+"imprimibles (códigos 32-126), sin tildes ni símbolos especiales (BR-ES-32)."
+
+#. module: l10n_es_spfe
+#. odoo-python
 #: code:addons/l10n_es_spfe/wizards/spfe_invoice_event_wizard.py:0
 msgid "Invoice reception date must be equal to or after issue date."
 msgstr ""
@@ -942,6 +1008,16 @@ msgstr "Apunte contable"
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_res_company__spfe_last_bill_sync_date
 msgid "Last SPFE Bill Sync Date"
 msgstr "Última fecha de sincronización de facturas SPFE"
+
+#. module: l10n_es_spfe
+#: model:ir.model.fields,field_description:l10n_es_spfe.field_res_company__spfe_last_customer_query_dt
+msgid "Last SPFE Customer Query"
+msgstr "Última consulta SPFE (Destinatario)"
+
+#. module: l10n_es_spfe
+#: model:ir.model.fields,field_description:l10n_es_spfe.field_res_company__spfe_last_supplier_query_dt
+msgid "Last SPFE Supplier Query"
+msgstr "Última consulta SPFE (Emisor)"
 
 #. module: l10n_es_spfe
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_l10n_es_spfe_cancel_wizard__write_uid
@@ -1193,6 +1269,16 @@ msgid "Operation"
 msgstr "Operación"
 
 #. module: l10n_es_spfe
+#. odoo-python
+#: code:addons/l10n_es_spfe/models/account_move.py:0
+msgid ""
+"Operation date (BT-7) must fall within the summary invoice period (BG-14) "
+"(BR-ES-6)."
+msgstr ""
+"La fecha de realización de las operaciones (BT-7) debe estar comprendida "
+"dentro del periodo de la factura recapitulativa (BG-14) (BR-ES-6)."
+
+#. module: l10n_es_spfe
 #: model:ir.model.fields,help:l10n_es_spfe.field_res_company__spfe_sender_vat
 msgid ""
 "Optional NIF of the certificate holder (Social Collaborator or "
@@ -1268,6 +1354,16 @@ msgstr "Prevalidación (solo PRE)"
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_l10n_es_spfe_event_wizard__is_corrected_invoice
 msgid "Previously Rectified Invoice"
 msgstr "Factura rectificada previamente"
+
+#. module: l10n_es_spfe
+#. odoo-python
+#: code:addons/l10n_es_spfe/wizards/spfe_invoice_event_wizard.py:0
+msgid ""
+"Previously Rectified Invoice cannot be marked on corrective invoices 384/471"
+" (BR-PAGO-5)."
+msgstr ""
+"El indicador de factura previamente rectificada no puede marcarse en "
+"facturas rectificativas 384 o 471 (BR-PAGO-5)."
 
 #. module: l10n_es_spfe
 #: model:ir.actions.act_window,name:l10n_es_spfe.action_spfe_sync_invoices_wizard
@@ -1391,10 +1487,12 @@ msgstr "Motivo de rechazo (Anexo II L1)"
 #. module: l10n_es_spfe
 #. odoo-python
 #: code:addons/l10n_es_spfe/wizards/spfe_invoice_event_wizard.py:0
-msgid "Rejection date must be after the invoice issue date (BR-RECHAZO-3)."
+msgid ""
+"Rejection date must be equal to or after the invoice issue date (BR-"
+"RECHAZO-3)."
 msgstr ""
-"La fecha de rechazo debe ser posterior a la fecha de expedición de la "
-"factura (BR-RECHAZO-3)."
+"La fecha de rechazo debe ser igual o posterior a la fecha de expedición de "
+"la factura (BR-RECHAZO-3)."
 
 #. module: l10n_es_spfe
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_l10n_es_spfe_submission__response_code
@@ -1512,6 +1610,11 @@ msgstr "2.ª clave de régimen SPFE"
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_aeat_tax_agency__spfe_party_id
 msgid "SPFE AEAT Party ID (NIF)"
 msgstr "Party ID (NIF) AEAT en SPFE"
+
+#. module: l10n_es_spfe
+#: model:ir.model.fields,field_description:l10n_es_spfe.field_aeat_tax_agency__spfe_validation_rules_url
+msgid "SPFE Active Validation Rules URL"
+msgstr "URL de reglas de validación vigentes SPFE"
 
 #. module: l10n_es_spfe
 #: model:ir.model.fields,field_description:l10n_es_spfe.field_res_company__spfe_billing_authorization_desc
@@ -1932,12 +2035,21 @@ msgstr "Envío de facturas (SUBMITINVOICE)"
 #. odoo-python
 #: code:addons/l10n_es_spfe/models/account_move.py:0
 msgid ""
-"Summary invoice period (BG-14) start and end dates must belong to the same "
-"month and year with StartDate < EndDate (BR-ES-3 / BR-ES-4)."
+"Summary invoice period (BG-14) must belong to the same month and year with "
+"StartDate < EndDate <= IssueDate (BR-ES-3 / BR-ES-4 / BR-ES-5)."
 msgstr ""
-"Las fechas de inicio y fin del periodo de facturación recapitulativa (BG-14)"
-" deben pertenecer al mismo mes y año con fecha de inicio anterior a la de "
-"fin (BR-ES-3 / BR-ES-4)."
+"El periodo de la factura recapitulativa (BG-14) debe pertenecer al mismo mes"
+" y año cumpliendo Fecha inicio < Fecha fin <= Fecha expedición (BR-ES-3 / "
+"BR-ES-4 / BR-ES-5)."
+
+#. module: l10n_es_spfe
+#. odoo-python
+#: code:addons/l10n_es_spfe/models/account_move.py:0
+msgid ""
+"Summary invoice period (BG-14) requires both start and end dates (BR-ES-2)."
+msgstr ""
+"El periodo de la factura recapitulativa (BG-14) requiere informar tanto la "
+"fecha de inicio como la fecha de fin (BR-ES-2)."
 
 #. module: l10n_es_spfe
 #: model:ir.model.fields.selection,name:l10n_es_spfe.selection__l10n_es_spfe_event_wizard__party_role__supplier
@@ -2041,6 +2153,26 @@ msgstr "Mensajes del sitio web"
 #: model:ir.model.fields,help:l10n_es_spfe.field_l10n_es_spfe_submission__website_message_ids
 msgid "Website communication history"
 msgstr "Historial de comunicación del sitio web"
+
+#. module: l10n_es_spfe
+#. odoo-python
+#: code:addons/l10n_es_spfe/wizards/spfe_sync_invoices_wizard.py:0
+msgid ""
+"When filtering by Invoice Issue Date, the date range cannot exceed 60 days "
+"(AEAT SPFE error 8052)."
+msgstr ""
+"Al filtrar por fecha de expedición, el rango de fechas no puede superar 60 "
+"días (error AEAT SPFE 8052)."
+
+#. module: l10n_es_spfe
+#. odoo-python
+#: code:addons/l10n_es_spfe/wizards/spfe_sync_invoices_wizard.py:0
+msgid ""
+"When filtering by SPFE Registration Date, Start Date and End Date must "
+"belong to the same month and year (AEAT SPFE error 8030)."
+msgstr ""
+"Al filtrar por fecha de registro en SPFE, las fechas de inicio y fin deben "
+"pertenecer al mismo mes y ejercicio (error AEAT SPFE 8030)."
 
 #. module: l10n_es_spfe
 #: model:ir.model.fields.selection,name:l10n_es_spfe.selection__account_tax__spfe_withholding_type__01

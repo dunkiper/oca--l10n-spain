@@ -47,6 +47,13 @@
                                 string="Auto-configure Spanish Taxes for SPFE"
                                 class="btn-secondary"
                             />
+                            <button
+                                name="action_open_spfe_validation_rules"
+                                type="object"
+                                string="Active SPFE Validation Rules (AEAT)"
+                                class="btn-link"
+                                icon="fa-external-link"
+                            />
                         </group>
                     </group>
                 </page>

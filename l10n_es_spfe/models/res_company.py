@@ -1,7 +1,13 @@
 # Copyright 2026 Acysos S.L.
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
+import datetime
+
 from odoo import fields, models
+from odoo.exceptions import UserError
+from odoo.tools import config
+
+from .aeat_tax_agency import SPFE_DEFAULT_VALIDATION_RULES_URL
 
 
 class ResCompany(models.Model):
@@ -47,6 +53,16 @@ class ResCompany(models.Model):
         string="Last SPFE Bill Sync Date",
         help="Last registration date synced automatically from AEAT SPFE for "
         "incoming vendor bills.",
+    )
+    spfe_last_customer_query_dt = fields.Datetime(
+        string="Last SPFE Customer Query",
+        readonly=True,
+        copy=False,
+    )
+    spfe_last_supplier_query_dt = fields.Datetime(
+        string="Last SPFE Supplier Query",
+        readonly=True,
+        copy=False,
     )
     spfe_start_date = fields.Date(
         string="SPFE Start Date",
@@ -124,6 +140,60 @@ class ResCompany(models.Model):
     def action_configure_spfe_spanish_taxes(self):
         self._configure_spfe_spanish_taxes()
         return True
+
+    def action_open_spfe_validation_rules(self):
+        """Open AEAT dynamic table of active SPFE validation rules (SPFEVALI)."""
+        self.ensure_one()
+        agency = self._get_spfe_tax_agency()
+        return {
+            "type": "ir.actions.act_url",
+            "url": (
+                agency.spfe_validation_rules_url or SPFE_DEFAULT_VALIDATION_RULES_URL
+            ),
+            "target": "new",
+        }
+
+    def _spfe_query_dt_field(self, role):
+        return (
+            "spfe_last_customer_query_dt"
+            if role == "AccountingCustomerParty"
+            else "spfe_last_supplier_query_dt"
+        )
+
+    def _get_spfe_query_wait_minutes(self, role):
+        """Return remaining wait minutes if <1h since last query, else 0."""
+        self.ensure_one()
+        if (
+            config["test_enable"]
+            and not self.env.context.get("spfe_enforce_rate_limit")
+        ) or self.env.context.get("spfe_skip_rate_limit"):
+            return 0
+        last_dt = self[self._spfe_query_dt_field(role)]
+        if not last_dt:
+            return 0
+        now = fields.Datetime.now()
+        delta = (last_dt + datetime.timedelta(hours=1)) - now
+        if delta.total_seconds() <= 0:
+            return 0
+        return max(int((delta.total_seconds() + 59) // 60), 1)
+
+    def _check_spfe_query_rate_limit(self, role):
+        """Enforce AEAT SPFE max 1 query per hour per company and role."""
+        wait_mins = self._get_spfe_query_wait_minutes(role)
+        if wait_mins:
+            raise UserError(
+                self.env._(
+                    "AEAT SPFE limits invoice queries to 1 request per hour "
+                    "per role (%(role)s). Please wait %(mins)s minute(s) "
+                    "before querying again.",
+                    role=role,
+                    mins=wait_mins,
+                )
+            )
+
+    def _record_spfe_query_timestamp(self, role):
+        self.ensure_one()
+        self.sudo().write({self._spfe_query_dt_field(role): fields.Datetime.now()})
 
     def _get_spfe_unece_refs(self):
         xmlids = {

@@ -4,6 +4,10 @@
 from odoo import fields, models
 from odoo.exceptions import UserError
 
+SPFE_DEFAULT_VALIDATION_RULES_URL = (
+    "https://prewww1.aeat.es/wlpl/ADTB-JDIT/ElementoQuery?IDETAB=SPFEVALI&VEZ=BUSCAR1"
+)
+
 SPFE_SERVICE_CONFIG = {
     "send": {
         "endpoint": "SendInvoiceSOAP",
@@ -112,6 +116,12 @@ class AeatTaxAgency(models.Model):
     spfe_test_seal_base_url = fields.Char(
         string="SPFE Pre-production Base URL (Electronic Seal)",
         default="https://prewww10.aeat.es/wlpl/SPFE-FACT/ws",
+    )
+    spfe_validation_rules_url = fields.Char(
+        string="SPFE Active Validation Rules URL",
+        default=SPFE_DEFAULT_VALIDATION_RULES_URL,
+        help="AEAT dynamic table service (SPFEVALI) listing active EN 16931, "
+        "Anexo I/II, and SPFE validation rules.",
     )
 
     def _get_spfe_connection_info(self, company, service_key):

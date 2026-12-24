@@ -26,17 +26,17 @@
         <field name="type">tax_vatex</field>
         <field name="code">VATEX-ES-IVA20</field>
         <field name="name">Exenta por el artículo 20 LIVA</field>
-        <field
-            name="description"
-        >Exención en operaciones interiores (Art. 20 LIVA).</field>
+        <field name="description">
+            Exención en operaciones interiores (Art. 20 LIVA).
+        </field>
     </record>
     <record id="tax_vatex_es_iva21" model="unece.code.list">
         <field name="type">tax_vatex</field>
         <field name="code">VATEX-ES-IVA21</field>
         <field name="name">Exenta por el artículo 21 LIVA</field>
-        <field
-            name="description"
-        >Exención en exportaciones de bienes (Art. 21 LIVA).</field>
+        <field name="description">
+            Exención en exportaciones de bienes (Art. 21 LIVA).
+        </field>
     </record>
     <record id="tax_vatex_es_iva22" model="unece.code.list">
         <field name="type">tax_vatex</field>
@@ -51,7 +51,8 @@
         <field name="code">VATEX-ES-IVA23/24</field>
         <field name="name">Exenta por los artículos 23 y 24 LIVA</field>
         <field name="description">
-            Exención en zonas francas, depósitos francos y otros regímenes (Art. 23/24 LIVA).
+            Exención en zonas francas, depósitos francos y otros regímenes (Art. 23/24
+            LIVA).
         </field>
     </record>
     <record id="tax_vatex_es_iva25" model="unece.code.list">
@@ -64,10 +65,10 @@
     </record>
     <record id="tax_vatex_es_140bis" model="unece.code.list">
         <field name="type">tax_vatex</field>
-        <field name="code">VATEX-ES-140BIS</field>
-        <field
-            name="name"
-        >Exenta régimen especial oro de inversión (Art. 140 bis LIVA)</field>
+        <field name="code">VATEX-ES-IVA140BIS</field>
+        <field name="name">
+            Exenta régimen especial oro de inversión (Art. 140 bis LIVA)
+        </field>
         <field name="description">Régimen especial del oro de inversión.</field>
     </record>
     <record id="tax_vatex_es_n1" model="unece.code.list">
@@ -80,17 +81,17 @@
         <field name="type">tax_vatex</field>
         <field name="code">VATEX-ES-N2</field>
         <field name="name">No sujeta por reglas de localización</field>
-        <field
-            name="description"
-        >Operación no sujeta por reglas de localización.</field>
+        <field name="description">
+            Operación no sujeta por reglas de localización.
+        </field>
     </record>
     <record id="tax_vatex_es_otros" model="unece.code.list">
         <field name="type">tax_vatex</field>
         <field name="code">VATEX-ES-OTROS</field>
         <field name="name">Exenta por otras causas (SPFE)</field>
-        <field
-            name="description"
-        >Otros supuestos de exención reconocidos por normativa.</field>
+        <field name="description">
+            Otros supuestos de exención reconocidos por normativa.
+        </field>
     </record>
     <record id="tax_vatex_es_igic1tr" model="unece.code.list">
         <field name="type">tax_vatex</field>

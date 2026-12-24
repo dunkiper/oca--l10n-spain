@@ -61,7 +61,7 @@ class BaseUblSpfe(models.AbstractModel):
             root, ns["cbc"] + "CustomizationID"
         ).text = SPFE_CUSTOMIZATION_ID
         etree.SubElement(root, ns["cbc"] + "ProfileID").text = SPFE_PROFILE_ID
-        etree.SubElement(root, ns["cbc"] + "ID").text = move.name
+        etree.SubElement(root, ns["cbc"] + "ID").text = (move.name or "").strip()
         etree.SubElement(root, ns["cbc"] + "CopyIndicator").text = (
             "true" if move.spfe_copy_indicator else "false"
         )
@@ -110,7 +110,9 @@ class BaseUblSpfe(models.AbstractModel):
             inv_doc_ref = etree.SubElement(
                 billing_ref, ns["cac"] + "InvoiceDocumentReference"
             )
-            etree.SubElement(inv_doc_ref, ns["cbc"] + "ID").text = orig_move.name
+            etree.SubElement(inv_doc_ref, ns["cbc"] + "ID").text = (
+                orig_move.name or ""
+            ).strip()
             orig_date = orig_move.invoice_date or move.invoice_date
             etree.SubElement(
                 inv_doc_ref, ns["cbc"] + "IssueDate"
@@ -880,7 +882,7 @@ class BaseUblSpfe(models.AbstractModel):
         self._spfe_append_doc_reference(
             doc_resp,
             ns,
-            move.name,
+            (move.name or "").strip(),
             move.invoice_date,
             issuer_vat,
             move.company_id.partner_id.commercial_partner_id.name,

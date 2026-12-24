@@ -15,6 +15,7 @@
                         <field name="spfe_prod_seal_base_url" />
                         <field name="spfe_test_cert_base_url" />
                         <field name="spfe_test_seal_base_url" />
+                        <field name="spfe_validation_rules_url" />
                     </group>
                 </page>
             </xpath>

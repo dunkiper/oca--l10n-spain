@@ -248,6 +248,7 @@ class TestSpfeUblInvoice(SpfeTestCommon):
 
         inv = self._create_spfe_invoice(
             move_type="out_refund",
+            invoice_date="2026-10-31",
             partner=partner_fr,
             currency_id=usd.id,
             reversed_entry_id=orig.id,
@@ -313,8 +314,46 @@ class TestSpfeUblInvoice(SpfeTestCommon):
         )
 
     def test_05_party_period_and_schema_validations(self):
-        """Test address, VAT, summary period, and XSD validation error branches."""
-        # Invalid summary period (cross-month)
+        """Test address, VAT, summary period, BR-ES-32, VATEX v0.2 & XSD checks."""
+        # BR-ES-E-2 v0.2: Investment gold VATEX code is VATEX-ES-IVA140BIS
+        gold_vatex = self.env.ref("l10n_es_spfe.tax_vatex_es_140bis")
+        self.assertEqual(gold_vatex.code, "VATEX-ES-IVA140BIS")
+
+        # BR-ES-32 v0.2: non-ASCII or >60-char invoice numbers rejected; spaces trimmed
+        inv_ascii = self._create_spfe_invoice()
+        inv_ascii.action_post()
+        orig_name = inv_ascii.name
+        inv_ascii.name = "FACTNº-2026/001"
+        with self.assertRaises(UserError):
+            self.env["base.ubl"].spfe_generate_invoice_ubl_xml(inv_ascii)
+        inv_ascii.name = "A" * 61
+        with self.assertRaises(UserError):
+            self.env["base.ubl"].spfe_generate_invoice_ubl_xml(inv_ascii)
+        inv_ascii.name = f"  {orig_name}  "
+        trimmed_root = etree.fromstring(
+            self.env["base.ubl"].spfe_generate_invoice_ubl_xml(inv_ascii)
+        )
+        self.assertEqual(
+            trimmed_root.findtext("cbc:ID", namespaces=UBL_NS), orig_name.strip()
+        )
+
+        # BR-ES-2..6 v0.2: incomplete period, EndDate > IssueDate, op_date out of range
+        half_period = self._create_spfe_invoice(spfe_period_start_date="2026-10-01")
+        half_period.action_post()
+        with self.assertRaises(UserError):
+            self.env["base.ubl"].spfe_generate_invoice_ubl_xml(half_period)
+
+        bad_op_period = self._create_spfe_invoice(
+            invoice_date="2026-10-25",
+            spfe_period_start_date="2026-10-10",
+            spfe_period_end_date="2026-10-20",
+            spfe_operation_date="2026-10-05",
+        )
+        bad_op_period.action_post()
+        with self.assertRaises(UserError):
+            self.env["base.ubl"].spfe_generate_invoice_ubl_xml(bad_op_period)
+
+        # Invalid summary period (cross-month / EndDate > IssueDate)
         bad_period = self._create_spfe_invoice(
             spfe_period_start_date="2026-10-15",
             spfe_period_end_date="2026-11-05",

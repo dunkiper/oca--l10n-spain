@@ -54,8 +54,10 @@
                     role="alert"
                     invisible="not spfe_payment_pending"
                 >
-                    <span
-                    >Full collection / payment status is pending communication to AEAT SPFE (Anexo II).</span>
+                    <span>
+                        Full collection / payment status is pending communication to
+                        AEAT SPFE (Anexo II).
+                    </span>
                     <button
                         name="action_spfe_send_payment_status"
                         type="object"
@@ -69,8 +71,10 @@
                     role="alert"
                     invisible="state != 'posted' or spfe_state != 'cancelled'"
                 >
-                    <span
-                    >This invoice has been cancelled in AEAT SPFE while remaining posted in accounting.</span>
+                    <span>
+                        This invoice has been cancelled in AEAT SPFE while remaining
+                        posted in accounting.
+                    </span>
                 </div>
             </xpath>
 

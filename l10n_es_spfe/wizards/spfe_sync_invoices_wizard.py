@@ -2,6 +2,7 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
 import base64
+import datetime
 import logging
 import re
 
@@ -57,19 +58,58 @@ class L10nEsSpfeSyncWizard(models.TransientModel):
         "(DownloadInvoicesByLOCSOAP) and import missing vendor bills.",
     )
 
-    def action_sync_spfe_invoices(self):
-        self.ensure_one()
+    def _validate_sync_date_range(self):
         if self.date_start > self.date_end:
             raise UserError(
                 self.env._("Start Date must be earlier than or equal to End Date.")
             )
+        if (
+            self.date_filter == "IssueDate"
+            and (self.date_end - self.date_start).days > 60
+        ):
+            raise UserError(
+                self.env._(
+                    "When filtering by Invoice Issue Date, the date range "
+                    "cannot exceed 60 days (AEAT SPFE error 8052)."
+                )
+            )
+        if self.date_filter == "RegistrationDate" and (
+            (self.date_start.year, self.date_start.month)
+            != (self.date_end.year, self.date_end.month)
+        ):
+            raise UserError(
+                self.env._(
+                    "When filtering by SPFE Registration Date, Start Date and "
+                    "End Date must belong to the same month and year "
+                    "(AEAT SPFE error 8030)."
+                )
+            )
+
+    def _get_registration_end_timestamp(self):
+        """Leave a 10-minute margin on today downloads to avoid AEAT 4028."""
+        if self.download_and_import_bills:
+            cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(
+                minutes=10
+            )
+            start_utc = datetime.datetime.combine(
+                self.date_start, datetime.time.min, tzinfo=datetime.timezone.utc
+            )
+            if cutoff.date() == self.date_end and cutoff >= start_utc:
+                return cutoff.strftime("%Y-%m-%dT%H:%M:%SZ")
+        return f"{self.date_end.isoformat()}T23:59:59Z"
+
+    def action_sync_spfe_invoices(self):
+        self.ensure_one()
+        self._validate_sync_date_range()
         company = self.company_id
+        company._check_spfe_query_rate_limit(self.role)
         _s, _t, comp_vat = company.partner_id._get_spfe_party_tax_info()
         comp_name = company.partner_id.commercial_partner_id.name
 
         all_items = []
         seq_id = False
         last_sub = False
+        recorded_ts = False
         while True:
             props = [
                 ("Role", self.role),
@@ -93,7 +133,7 @@ class L10nEsSpfeSyncWizard(models.TransientModel):
                         ),
                         (
                             "RegistrationEndDate",
-                            f"{self.date_end.isoformat()}T23:59:59Z",
+                            self._get_registration_end_timestamp(),
                         ),
                     ]
                 )
@@ -103,6 +143,9 @@ class L10nEsSpfeSyncWizard(models.TransientModel):
             resp = self.env["l10n.es.spfe.soap"].call_ebms_service(
                 company, "query_filter", message_properties=props
             )
+            if not recorded_ts:
+                company._record_spfe_query_timestamp(self.role)
+                recorded_ts = True
             ds_bytes = next(iter(resp["attachments"].values()), None)
             if not ds_bytes:
                 break

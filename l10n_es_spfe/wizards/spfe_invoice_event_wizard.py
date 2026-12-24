@@ -72,13 +72,66 @@ class L10nEsSpfeEventWizard(models.TransientModel):
     def _onchange_move_id_defaults(self):
         if not self.move_id:
             return
+        is_rect = self.move_id.spfe_invoice_type in ("384", "471")
         self.due_date = self.move_id._get_spfe_due_date()
-        self.is_corrected_invoice = self.move_id._has_spfe_posted_refunds()
-        self.is_negative_invoice = self.move_id.move_type in ("in_refund", "out_refund")
+        self.is_corrected_invoice = (
+            not is_rect and self.move_id._has_spfe_posted_refunds()
+        )
+        self.is_negative_invoice = is_rect
         if self.move_id.move_type in ("in_invoice", "in_refund"):
-            self.response_code = "PAYMENT"
+            self.response_code = (
+                "REJECTION" if self.move_id._has_spfe_negative_payable() else "PAYMENT"
+            )
         else:
             self.response_code = "SETTLEMENT"
+
+    @api.onchange("shipment_date")
+    def _onchange_shipment_date(self):
+        if self.shipment_date and self.reception_date:
+            self.reception_date = False
+
+    @api.onchange("reception_date")
+    def _onchange_reception_date(self):
+        if self.reception_date and self.shipment_date:
+            self.shipment_date = False
+
+    def _validate_payment_event_rules(self):
+        move = self.move_id
+        if self.response_code not in ("PAYMENT", "SETTLEMENT", "DEFAULT"):
+            return
+        if move._has_spfe_negative_payable():
+            raise UserError(
+                self.env._(
+                    "Cannot report payment, settlement, or default for an "
+                    "invoice with a negative payable amount "
+                    "(BR-PAGO-8 / BR-COBRO-5 / BR-IMPAGO-5)."
+                )
+            )
+        if self.shipment_date and self.reception_date:
+            raise UserError(
+                self.env._(
+                    "Goods/services receipt date and invoice reception date "
+                    "are mutually exclusive; inform only one of them "
+                    "(BR-PAGO-9 / BR-COBRO-6 / BR-IMPAGO-6)."
+                )
+            )
+        if self.response_code != "PAYMENT":
+            return
+        is_rect = move.spfe_invoice_type in ("384", "471")
+        if self.is_corrected_invoice and is_rect:
+            raise UserError(
+                self.env._(
+                    "Previously Rectified Invoice cannot be marked on "
+                    "corrective invoices 384/471 (BR-PAGO-5)."
+                )
+            )
+        if self.is_negative_invoice and not is_rect:
+            raise UserError(
+                self.env._(
+                    "Corrective Invoice indicator requires invoice type "
+                    "384 or 471 (BR-PAGO-6)."
+                )
+            )
 
     def _validate_event_inputs(self):
         self.ensure_one()
@@ -120,12 +173,12 @@ class L10nEsSpfeEventWizard(models.TransientModel):
         if (
             self.response_code == "REJECTION"
             and move.invoice_date
-            and self.effective_date <= move.invoice_date
+            and self.effective_date < move.invoice_date
         ):
             raise UserError(
                 self.env._(
-                    "Rejection date must be after the invoice issue date "
-                    "(BR-RECHAZO-3)."
+                    "Rejection date must be equal to or after the invoice "
+                    "issue date (BR-RECHAZO-3)."
                 )
             )
         if (
@@ -138,6 +191,7 @@ class L10nEsSpfeEventWizard(models.TransientModel):
                     "Invoice reception date must be equal to or after issue date."
                 )
             )
+        self._validate_payment_event_rules()
 
     def action_send_event(self):
         self.ensure_one()
@@ -152,6 +206,7 @@ class L10nEsSpfeEventWizard(models.TransientModel):
         inv_num = (
             (move.ref or move.name) if self.party_role == "customer" else move.name
         )
+        inv_num = (inv_num or "").strip()
         ev_dict = {
             "response_code": self.response_code,
             "effective_date": self.effective_date,

@@ -1104,9 +1104,12 @@ class TestSpfeWebservices(SpfeTestCommon):
         with self.assertRaises(UserError):
             ev_bill.with_context(today="2026-10-26").action_send_event()
         ev_bill.response_code = "REJECTION"
-        ev_bill.effective_date = "2026-10-20"
+        ev_bill.effective_date = "2026-10-19"
         with self.assertRaises(UserError):
             ev_bill.with_context(today="2026-10-26").action_send_event()
+        # BR-RECHAZO-3 v0.2: same-day rejection (effective_date == invoice_date) valid
+        ev_bill.effective_date = "2026-10-20"
+        ev_bill.with_context(today="2026-10-26")._validate_event_inputs()
         ev_bill.effective_date = "2026-10-25"
         with (
             patch.object(
@@ -1184,3 +1187,146 @@ class TestSpfeWebservices(SpfeTestCommon):
         ):
             swiz_in.action_sync_spfe_invoices()
         self.assertEqual(bill.spfe_locator, "LOCGENV1:C:DEDUPLOC01==")
+
+    def test_10_spfe_v02_anexo_ii_rate_limits_and_rules_url(self):
+        """Test SPFE v0.2 Anexo II rules, query rate limits, 8030/8052 & SPFEVALI."""
+        # 1. SPFEVALI active validation rules URL action
+        rules_act = self.company.action_open_spfe_validation_rules()
+        self.assertEqual(rules_act["type"], "ir.actions.act_url")
+        self.assertIn("IDETAB=SPFEVALI", rules_act["url"])
+
+        # 2. BR-PAGO-8 / BR-COBRO-5 / BR-IMPAGO-5: negative BT-115 refunds
+        neg_out = self._create_spfe_invoice(
+            move_type="out_refund", spfe_state="sent", spfe_refund_mode="I"
+        )
+        neg_out.action_post()
+        self.assertTrue(neg_out._has_spfe_negative_payable())
+        self.assertFalse(neg_out._get_pending_spfe_payment_action())
+        ev_neg_out = self.env["l10n.es.spfe.event.wizard"].create(
+            {
+                "move_id": neg_out.id,
+                "response_code": "SETTLEMENT",
+                "effective_date": "2026-10-25",
+            }
+        )
+        with self.assertRaises(UserError):
+            ev_neg_out.with_context(today="2026-10-26")._validate_event_inputs()
+
+        neg_in = self._create_spfe_invoice(
+            move_type="in_refund",
+            ref="NEG-SUP-01",
+            spfe_state="sent",
+            partner_bank_id=False,
+        )
+        neg_in.action_post()
+        ev_neg_in = self.env["l10n.es.spfe.event.wizard"].create(
+            {"move_id": neg_in.id, "response_code": "PAYMENT"}
+        )
+        ev_neg_in._onchange_move_id_defaults()
+        self.assertEqual(ev_neg_in.response_code, "REJECTION")
+
+        # 3. BR-PAGO-9 / BR-COBRO-6 / BR-IMPAGO-6 & BR-PAGO-5 / BR-PAGO-6
+        bill_ok = self._create_spfe_invoice(
+            move_type="in_invoice", ref="POS-SUP-01", partner_bank_id=False
+        )
+        bill_ok.action_post()
+        ev_alt = self.env["l10n.es.spfe.event.wizard"].create(
+            {
+                "move_id": bill_ok.id,
+                "response_code": "PAYMENT",
+                "effective_date": "2026-10-25",
+                "due_date": "2026-11-20",
+                "shipment_date": "2026-10-21",
+                "reception_date": "2026-10-22",
+            }
+        )
+        with self.assertRaises(UserError):
+            ev_alt.with_context(today="2026-10-26")._validate_event_inputs()
+        ev_alt._onchange_shipment_date()
+        self.assertFalse(ev_alt.reception_date)
+        ev_alt.reception_date = "2026-10-22"
+        ev_alt._onchange_reception_date()
+        self.assertFalse(ev_alt.shipment_date)
+
+        ev_alt.is_negative_invoice = True
+        with self.assertRaises(UserError):
+            ev_alt.with_context(today="2026-10-26")._validate_event_inputs()
+        ev_alt.is_negative_invoice = False
+        bill_ok.spfe_invoice_type = "384"
+        ev_alt.is_corrected_invoice = True
+        with self.assertRaises(UserError):
+            ev_alt.with_context(today="2026-10-26")._validate_event_inputs()
+
+        # 4. Sync wizard 8052 (>60 days IssueDate) & 8030 (cross-month RegistrationDate)
+        SyncWiz = self.env["l10n.es.spfe.sync.wizard"]
+        wiz_8052 = SyncWiz.create(
+            {
+                "company_id": self.company.id,
+                "date_filter": "IssueDate",
+                "date_start": "2026-10-01",
+                "date_end": "2026-12-15",
+            }
+        )
+        with self.assertRaises(UserError):
+            wiz_8052.action_sync_spfe_invoices()
+
+        wiz_8030 = SyncWiz.create(
+            {
+                "company_id": self.company.id,
+                "date_filter": "RegistrationDate",
+                "date_start": "2026-10-28",
+                "date_end": "2026-11-02",
+            }
+        )
+        with self.assertRaises(UserError):
+            wiz_8030.action_sync_spfe_invoices()
+
+        # Month rollover window in cron & 10-minute 4028 margin on today's timestamp
+        sub_model = self.env["l10n.es.spfe.submission"]
+        self.company.spfe_last_bill_sync_date = "2026-10-31"
+        w_start, w_end, w_next = sub_model._compute_cron_bill_sync_window(
+            self.company, neg_out.invoice_date.replace(month=11, day=1)
+        )
+        self.assertEqual((w_start.month, w_end.month, w_next.month), (10, 10, 11))
+
+        today_wiz = SyncWiz.create(
+            {
+                "company_id": self.company.id,
+                "date_filter": "RegistrationDate",
+                "download_and_import_bills": True,
+            }
+        )
+        self.assertTrue(today_wiz._get_registration_end_timestamp().endswith("Z"))
+
+        # 5. Max 1 query per hour per company and role (CatalogoServicios v0.1.7)
+        self.company.write(
+            {
+                "spfe_last_customer_query_dt": False,
+                "spfe_last_supplier_query_dt": False,
+            }
+        )
+        ds_ok = SAMPLE_SEND_OK_DS % {b"inv_name": neg_out.name.encode()}
+        wiz_rate = SyncWiz.with_context(spfe_enforce_rate_limit=True).create(
+            {
+                "company_id": self.company.id,
+                "role": "AccountingSupplierParty",
+                "date_filter": "RegistrationDate",
+                "date_start": "2026-10-06",
+                "date_end": "2026-10-31",
+            }
+        )
+        with patch.object(
+            type(self.env["l10n.es.spfe.soap"]),
+            "_post_spfe_http",
+            return_value=_build_mock_multipart_response(ds_ok),
+        ):
+            wiz_rate.action_sync_spfe_invoices()
+        self.assertTrue(self.company.spfe_last_supplier_query_dt)
+        with self.assertRaises(UserError):
+            wiz_rate.action_sync_spfe_invoices()
+
+        # Cron skips silently when customer role was queried < 1h ago
+        self.company._record_spfe_query_timestamp("AccountingCustomerParty")
+        sub_model.with_context(
+            spfe_enforce_rate_limit=True
+        )._cron_download_company_bills(self.company)

@@ -166,15 +166,32 @@ class L10nEsSpfeSubmission(models.Model):
         return True
 
     @api.model
-    def _cron_download_company_bills(self, company):
-        today = fields.Date.context_today(self)
+    def _compute_cron_bill_sync_window(self, company, today):
+        """Compute single-month RegistrationDate window (AEAT SPFE 8030)."""
         min_date = company.spfe_start_date or today
-        if company.spfe_last_bill_sync_date:
-            start = company.spfe_last_bill_sync_date - timedelta(days=1)
-        else:
-            start = today - timedelta(days=7)
-        date_start = max(min_date, start)
-        date_end = max(today, date_start)
+        first_of_month = today.replace(day=1)
+        last_sync = company.spfe_last_bill_sync_date
+        if last_sync and last_sync < first_of_month and first_of_month > min_date:
+            prev_end = first_of_month - timedelta(days=1)
+            prev_first = prev_end.replace(day=1)
+            start = max(min_date, prev_first, last_sync - timedelta(days=1))
+            return start, max(prev_end, start), first_of_month
+        raw_start = (
+            last_sync - timedelta(days=1) if last_sync else today - timedelta(days=7)
+        )
+        start = max(min_date, first_of_month, raw_start)
+        end = max(today, start)
+        return start, end, end
+
+    @api.model
+    def _cron_download_company_bills(self, company):
+        company = company.with_env(self.env)
+        if company._get_spfe_query_wait_minutes("AccountingCustomerParty"):
+            return
+        today = fields.Date.context_today(self)
+        date_start, date_end, next_sync_date = self._compute_cron_bill_sync_window(
+            company, today
+        )
         try:
             with self.env.cr.savepoint():
                 wiz = (
@@ -192,7 +209,7 @@ class L10nEsSpfeSubmission(models.Model):
                     )
                 )
                 wiz.action_sync_spfe_invoices()
-                company.spfe_last_bill_sync_date = date_end
+                company.spfe_last_bill_sync_date = next_sync_date
         except Exception as err:  # noqa: BLE001
             _logger.warning(
                 "SPFE cron vendor bill sync failed for %s: %s",

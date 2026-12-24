@@ -244,9 +244,27 @@ class AccountMove(models.Model):
             return self.invoice_date + datetime.timedelta(days=30)
         return self.invoice_date_due
 
+    def _has_spfe_negative_payable(self):
+        """Return True when SPFE PayableAmount (BT-115) is negative."""
+        self.ensure_one()
+        sign = (
+            -1.0
+            if (
+                self.move_type in ("out_refund", "in_refund")
+                and self.spfe_refund_mode != "S"
+            )
+            else 1.0
+        )
+        return self.currency_id.compare_amounts(sign * self.amount_total, 0.0) < 0
+
     def _get_pending_spfe_payment_action(self):
         self.ensure_one()
-        if not self.spfe_enabled or self.state != "posted" or self.spfe_state != "sent":
+        if (
+            not self.spfe_enabled
+            or self.state != "posted"
+            or self.spfe_state != "sent"
+            or self._has_spfe_negative_payable()
+        ):
             return False
         if self.move_type in ("out_invoice", "out_refund"):
             if self.payment_state == "paid" and self.spfe_supplier_status != "settled":
@@ -283,6 +301,9 @@ class AccountMove(models.Model):
         "spfe_supplier_status",
         "spfe_customer_status",
         "move_type",
+        "spfe_refund_mode",
+        "amount_total",
+        "currency_id",
     )
     def _compute_spfe_payment_pending(self):
         for move in self:
@@ -456,17 +477,53 @@ class AccountMove(models.Model):
                     )
                 )
 
+    def _check_spfe_invoice_number(self):
+        inv_num = (self.name or "").strip()
+        if (
+            not inv_num
+            or len(inv_num) > 60
+            or any(not (32 <= ord(ch) <= 126) for ch in inv_num)
+        ):
+            raise UserError(
+                self.env._(
+                    "Invoice number '%(num)s' must have at most 60 printable "
+                    "ASCII characters (codes 32-126) without accents or "
+                    "special symbols (BR-ES-32).",
+                    num=self.name or "",
+                )
+            )
+
     def _check_spfe_summary_period(self):
         start = self.spfe_period_start_date
         end = self.spfe_period_end_date
-        if not (start and end):
+        if not start and not end:
             return
-        if start >= end or (start.year, start.month) != (end.year, end.month):
+        if not (start and end):
             raise UserError(
                 self.env._(
-                    "Summary invoice period (BG-14) start and end dates must "
-                    "belong to the same month and year with StartDate < EndDate "
-                    "(BR-ES-3 / BR-ES-4)."
+                    "Summary invoice period (BG-14) requires both start and "
+                    "end dates (BR-ES-2)."
+                )
+            )
+        invalid_range = (
+            start >= end
+            or (start.year, start.month) != (end.year, end.month)
+            or end > self.invoice_date
+        )
+        if invalid_range:
+            raise UserError(
+                self.env._(
+                    "Summary invoice period (BG-14) must belong to the same "
+                    "month and year with StartDate < EndDate <= IssueDate "
+                    "(BR-ES-3 / BR-ES-4 / BR-ES-5)."
+                )
+            )
+        op_date = self.spfe_operation_date or getattr(self, "delivery_date", False)
+        if op_date and op_date != self.invoice_date and not (start <= op_date <= end):
+            raise UserError(
+                self.env._(
+                    "Operation date (BT-7) must fall within the summary "
+                    "invoice period (BG-14) (BR-ES-6)."
                 )
             )
 
@@ -486,6 +543,7 @@ class AccountMove(models.Model):
                     inv=self.display_name,
                 )
             )
+        self._check_spfe_invoice_number()
         min_date = self.company_id.spfe_start_date
         if min_date and self.invoice_date < min_date:
             raise UserError(
@@ -687,7 +745,7 @@ class AccountMove(models.Model):
             else self.company_id.partner_id.commercial_partner_id
         )
         _s, _t, issuer_vat = issuer._get_spfe_party_tax_info()
-        inv_num = self.ref if is_customer else self.name
+        inv_num = ((self.ref if is_customer else self.name) or "").strip()
         if not inv_num:
             raise UserError(
                 self.env._(
@@ -696,12 +754,13 @@ class AccountMove(models.Model):
                     inv=self.display_name,
                 )
             )
+        is_rect = self.spfe_invoice_type in ("384", "471")
         return {
             "response_code": action_code,
             "effective_date": self._get_spfe_reconciliation_effective_date(),
             "due_date": self._get_spfe_due_date(),
-            "is_corrected_invoice": self._has_spfe_posted_refunds(),
-            "is_negative_invoice": self.move_type in ("in_refund", "out_refund"),
+            "is_corrected_invoice": not is_rect and self._has_spfe_posted_refunds(),
+            "is_negative_invoice": is_rect,
             "id": inv_num,
             "issue_date": self.invoice_date,
             "issuer_vat": issuer_vat,
@@ -888,7 +947,7 @@ class AccountMove(models.Model):
             xml_bytes = move._generate_and_attach_spfe_ubl()
             cid = f"invoice_{idx}_{move.id}.xml"
             attachments.append((cid, xml_bytes))
-            move_by_number[move.name] = move
+            move_by_number[(move.name or "").strip()] = move
             payload_by_move[move.id] = xml_bytes.decode("utf-8")
 
         resp = self.env["l10n.es.spfe.soap"].call_ebms_service(
@@ -991,7 +1050,9 @@ class AccountMove(models.Model):
                 else move.partner_id
             ).commercial_partner_id
             _s, _t, issuer_vat = issuer_partner._get_spfe_party_tax_info()
-            inv_num = move.name if role == "AccountingSupplierParty" else move.ref
+            inv_num = (
+                (move.name if role == "AccountingSupplierParty" else move.ref) or ""
+            ).strip()
             if not inv_num:
                 raise UserError(
                     self.env._(
@@ -1014,6 +1075,7 @@ class AccountMove(models.Model):
         return doc_refs, move_by_key, move_by_num
 
     def _query_spfe_by_id(self, company, role):
+        company._check_spfe_query_rate_limit(role)
         doc_refs, move_by_key, move_by_num = self._build_spfe_doc_refs_for_role(
             company, role
         )
@@ -1026,6 +1088,7 @@ class AccountMove(models.Model):
             attachments=[("ConsultaFacturasPorIDs.xml", query_xml)],
             message_properties=[("Role", role)],
         )
+        company._record_spfe_query_timestamp(role)
         ds_bytes = next(iter(resp["attachments"].values()), None)
         if not ds_bytes:
             return False
